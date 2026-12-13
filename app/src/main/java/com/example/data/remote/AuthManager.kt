@@ -17,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -51,24 +52,45 @@ fun Context?.findActivity(): Activity? {
     return null
 }
 
-fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
+fun safeAuthStateFlow(appContext: Context): Flow<FirebaseUser?> = callbackFlow {
+    val auth = try {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        Firebase.auth
+    } catch (t: Throwable) {
+        Log.e(TAG, "Failed to access FirebaseAuth", t)
+        trySend(null)
+        awaitClose { }
+        return@callbackFlow
     }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
+
+    trySend(auth.currentUser)
+    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        trySend(firebaseAuth.currentUser)
+    }
+    auth.addAuthStateListener(listener)
+    awaitClose { auth.removeAuthStateListener(listener) }
 }
 
 class AuthManager(appContext: Context) {
     private val context = appContext.applicationContext
-    private val credentialManager = CredentialManager.create(context)
+    private val credentialManager: CredentialManager? by lazy {
+        runCatching { CredentialManager.create(context) }
+            .onFailure { Log.e(TAG, "CredentialManager unavailable", it) }
+            .getOrNull()
+    }
 
     // Detaches Firestore snapshot listeners slightly before Firebase.auth.signOut()
     // so in-flight listeners do not race into PERMISSION_DENIED during sign-out.
-    private val _activeSyncUid = MutableStateFlow<String?>(Firebase.auth.currentUser?.uid)
+    private val _activeSyncUid = MutableStateFlow<String?>(
+        runCatching {
+            if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser?.uid else null
+        }.getOrNull()
+    )
     val activeSyncUid: StateFlow<String?> = _activeSyncUid.asStateFlow()
 
-    val authState: Flow<FirebaseUser?> = Firebase.auth.authStateFlow()
+    val authState: Flow<FirebaseUser?> = safeAuthStateFlow(context)
 
     fun syncActiveUid(uid: String?) {
         _activeSyncUid.value = uid
@@ -76,8 +98,11 @@ class AuthManager(appContext: Context) {
 
     suspend fun attemptAutoSignIn(activityContext: Context): AuthOutcome {
         val activity = activityContext.findActivity() ?: return AuthOutcome.NoSavedCredential
-        val serverClientId = activity.getString(R.string.default_web_client_id)
+        val cm = credentialManager ?: return AuthOutcome.NoSavedCredential
         return try {
+            val serverClientId = activity.getString(R.string.default_web_client_id)
+            if (serverClientId.isBlank()) return AuthOutcome.NoSavedCredential
+
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setServerClientId(serverClientId)
@@ -86,7 +111,7 @@ class AuthManager(appContext: Context) {
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(googleIdOption)
                 .build()
-            val response = credentialManager.getCredential(activity, request)
+            val response = cm.getCredential(activity, request)
             handleGoogleCredentialResponse(response)
         } catch (e: CancellationException) {
             throw e
@@ -97,8 +122,9 @@ class AuthManager(appContext: Context) {
         } catch (e: GetCredentialException) {
             Log.d(TAG, "Silent auto sign-in skipped: ${e.type}")
             AuthOutcome.NoSavedCredential
-        } catch (e: Exception) {
-            Log.w(TAG, "Auto sign-in error", e)
+        } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
+            Log.w(TAG, "Auto sign-in error", t)
             AuthOutcome.NoSavedCredential
         }
     }
@@ -106,26 +132,32 @@ class AuthManager(appContext: Context) {
     suspend fun signInWithGoogle(activityContext: Context): AuthOutcome {
         val activity = activityContext.findActivity()
             ?: return AuthOutcome.Error("Unable to resolve an active screen for Google Sign-In.")
-        val serverClientId = activity.getString(R.string.default_web_client_id)
+        val cm = credentialManager
+            ?: return AuthOutcome.Error("Google Credential Manager is unavailable on this device.")
         return try {
+            val serverClientId = activity.getString(R.string.default_web_client_id)
+            if (serverClientId.isBlank()) {
+                return AuthOutcome.Error("Google OAuth client ID is missing from app configuration.")
+            }
             val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
                 .build()
-            val response = credentialManager.getCredential(activity, request)
+            val response = cm.getCredential(activity, request)
             handleGoogleCredentialResponse(response)
         } catch (e: CancellationException) {
             throw e
         } catch (_: GetCredentialCancellationException) {
             AuthOutcome.Cancelled
-        } catch (e: NoCredentialException) {
+        } catch (_: NoCredentialException) {
             AuthOutcome.Error("No Google account available on this device. Add one in Android Settings and try again.")
         } catch (e: GetCredentialException) {
             Log.e(TAG, "Google Sign-In failed: ${e.type}", e)
             AuthOutcome.Error(e.errorMessage?.toString() ?: "Google Sign-In failed. Please try again.")
-        } catch (e: Exception) {
-            Log.e(TAG, "Unexpected Google Sign-In failure", e)
-            AuthOutcome.Error(e.localizedMessage ?: "Sign-in failed. Please try again.")
+        } catch (t: Throwable) {
+            if (t is VirtualMachineError) throw t
+            Log.e(TAG, "Unexpected Google Sign-In failure", t)
+            AuthOutcome.Error(t.localizedMessage ?: "Sign-in failed. Please try again.")
         }
     }
 
@@ -151,7 +183,7 @@ class AuthManager(appContext: Context) {
             delay(80L)
             runCatching { Firebase.auth.signOut() }
             runCatching {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             }
         }
     }

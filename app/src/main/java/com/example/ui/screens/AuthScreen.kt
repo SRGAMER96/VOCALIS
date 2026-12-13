@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.remote.AuthManager
 import com.example.data.remote.AuthOutcome
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -68,6 +69,7 @@ fun AuthScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        delay(350L)
         val outcome = authManager.attemptAutoSignIn(context)
         if (outcome is AuthOutcome.Error) {
             errorMessage = outcome.message

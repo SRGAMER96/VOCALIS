@@ -56,28 +56,34 @@ class AudioPlayerController {
 
         releasePlayer()
 
-        val player = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
-            )
-            setDataSource(filePath)
-            prepare()
-            isLooping = _state.value.isLooping
-            val vol = _state.value.volume
-            setVolume(vol, vol)
-            playbackParams = PlaybackParams().setSpeed(_state.value.speed)
+        val player = try {
+            MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                setDataSource(filePath)
+                prepare()
+                isLooping = _state.value.isLooping
+                val vol = _state.value.volume
+                setVolume(vol, vol)
+                runCatching {
+                    playbackParams = PlaybackParams().setSpeed(_state.value.speed)
+                }
 
-            setOnCompletionListener { mp ->
-                if (!mp.isLooping) {
-                    stopTicker()
-                    _state.update {
-                        it.copy(isPlaying = false, positionMs = it.durationMs)
+                setOnCompletionListener { mp ->
+                    if (!mp.isLooping) {
+                        stopTicker()
+                        _state.update {
+                            it.copy(isPlaying = false, positionMs = it.durationMs)
+                        }
                     }
                 }
             }
+        } catch (_: Exception) {
+            return
         }
 
         mediaPlayer = player
@@ -96,7 +102,7 @@ class AudioPlayerController {
         }
 
         if (autoPlay) {
-            player.start()
+            runCatching { player.start() }
             startTicker()
         }
     }
@@ -111,8 +117,10 @@ class AudioPlayerController {
             if (player.currentPosition >= player.duration - 40 && !player.isLooping) {
                 player.seekTo(0)
             }
-            player.playbackParams = PlaybackParams().setSpeed(_state.value.speed)
-            player.start()
+            runCatching {
+                player.playbackParams = PlaybackParams().setSpeed(_state.value.speed)
+            }
+            runCatching { player.start() }
             startTicker()
             _state.update { it.copy(isPlaying = true) }
         }

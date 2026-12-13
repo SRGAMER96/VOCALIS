@@ -1,14 +1,36 @@
 package com.example
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
@@ -22,8 +44,11 @@ import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.SettingsViewModel
 import com.example.ui.viewmodel.StudioViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
+
+private const val TAG = "MainActivity"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,16 +59,43 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
-        val container = AppContainer(applicationContext)
-
         setContent {
+            var retryTrigger by remember { mutableIntStateOf(0) }
+            val containerResult = remember(retryTrigger) {
+                runCatching {
+                    if (FirebaseApp.getApps(applicationContext).isEmpty()) {
+                        FirebaseApp.initializeApp(applicationContext)
+                    }
+                    AppContainer(applicationContext)
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to initialize Vocalis container", err)
+                }
+            }
+
+            val container = containerResult.getOrNull()
+            if (container == null) {
+                val errorText = containerResult.exceptionOrNull()?.let {
+                    "${it.javaClass.simpleName}: ${it.localizedMessage ?: "Unknown startup error"}"
+                } ?: "Unable to initialize studio services."
+                VocalisTheme {
+                    StartupErrorFallback(
+                        errorMessage = errorText,
+                        onRetry = { retryTrigger++ }
+                    )
+                }
+                return@setContent
+            }
+
             val scope = rememberCoroutineScope()
             val settings by container.settingsRepository.settingsFlow.collectAsStateWithLifecycle(
                 initialValue = UserSettings()
             )
-            val currentUser by remember {
+            val initialFirebaseUser = remember {
+                runCatching { Firebase.auth.currentUser }.getOrNull()
+            }
+            val currentUser by remember(container) {
                 container.authManager.authState
-            }.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            }.collectAsStateWithLifecycle(initialValue = initialFirebaseUser)
 
             VocalisTheme(themeMode = settings.themeMode) {
                 val user = currentUser
@@ -104,6 +156,47 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartupErrorFallback(
+    errorMessage: String,
+    onRetry: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Vocalis could not start",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("startup_error_retry_button")
+            ) {
+                Text("Retry")
             }
         }
     }

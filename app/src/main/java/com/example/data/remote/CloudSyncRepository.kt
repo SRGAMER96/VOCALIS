@@ -7,6 +7,7 @@ import com.example.data.local.ProjectEntity
 import com.example.data.local.ScriptLineEntity
 import com.example.data.local.TakeEntity
 import com.example.data.prefs.UserSettings
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -26,9 +27,14 @@ private const val TAG = "CloudSyncRepository"
 
 class CloudSyncRepository(appContext: Context) {
     private val context = appContext.applicationContext
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
-        context.getString(R.string.firestore_database_id)
-    )
+    private val db: FirebaseFirestore by lazy {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        FirebaseFirestore.getInstance(
+            context.getString(R.string.firestore_database_id)
+        )
+    }
 
     private val audioDir: File
         get() = File(context.filesDir, "audio").apply { mkdirs() }
