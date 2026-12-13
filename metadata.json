@@ -1,0 +1,6 @@
+{
+  "name": "Vocalis",
+  "description": "AI voiceover studio for Android powered by Gemini TTS with 30 voices, style direction, multi-speaker dialogue, waveform player, and WAV/MP3/ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
