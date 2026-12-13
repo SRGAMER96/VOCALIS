@@ -39,6 +39,7 @@ data class StudioUiState(
     val languageCode: String = "auto",
     val splitParagraphs: Boolean = true,
     val activeTargetLineId: String? = null,
+    val activeTargetProjectId: String? = null,
     val activeTargetLineTitle: String? = null,
     val isGenerating: Boolean = false,
     val generationProgress: GenerationProgress? = null,
@@ -94,6 +95,7 @@ class StudioViewModel(
             it.copy(
                 scriptField = TextFieldValue(""),
                 activeTargetLineId = null,
+                activeTargetProjectId = null,
                 activeTargetLineTitle = null
             )
         }
@@ -166,6 +168,7 @@ class StudioViewModel(
                 styleDirection = sample.customDirection,
                 languageCode = sample.languageCode,
                 activeTargetLineId = null,
+                activeTargetProjectId = null,
                 activeTargetLineTitle = null
             )
         }
@@ -242,6 +245,7 @@ class StudioViewModel(
                 scriptField = TextFieldValue(line.scriptText, TextRange(line.scriptText.length)),
                 isMultiSpeaker = line.isMultiSpeaker,
                 activeTargetLineId = line.id,
+                activeTargetProjectId = line.projectId,
                 activeTargetLineTitle = line.title
             )
         }
@@ -249,7 +253,11 @@ class StudioViewModel(
 
     fun clearTargetProjectLine() {
         _uiState.update {
-            it.copy(activeTargetLineId = null, activeTargetLineTitle = null)
+            it.copy(
+                activeTargetLineId = null,
+                activeTargetProjectId = null,
+                activeTargetLineTitle = null
+            )
         }
     }
 
@@ -280,6 +288,7 @@ class StudioViewModel(
                     splitParagraphs = state.splitParagraphs,
                     label = state.activeTargetLineTitle,
                     targetLineId = state.activeTargetLineId,
+                    targetProjectId = state.activeTargetProjectId,
                     onProgress = { progress ->
                         _uiState.update { it.copy(generationProgress = progress) }
                     }

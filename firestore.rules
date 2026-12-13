@@ -1,0 +1,193 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 &&
+             !id.matches('.*[/\\\\].*') && id != '.' && id != '..';
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Domain Validators ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'email', 'updatedAt']) &&
+             data.uid == userId &&
+             isValidStr(data.displayName, 0, 120) &&
+             isValidStr(data.email, 0, 180) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProject(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'description', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'name', 'description', 'createdAt', 'updatedAt']) &&
+             data.userId == userId &&
+             isValidStr(data.name, 1, 120) &&
+             isValidStr(data.description, 0, 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidScriptLine(data, userId, projectId) {
+      return data.keys().hasAll(['userId', 'projectId', 'orderIndex', 'title', 'scriptText', 'multiSpeaker', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'projectId', 'orderIndex', 'title', 'scriptText', 'multiSpeaker', 'selectedTakeId', 'createdAt', 'updatedAt']) &&
+             data.userId == userId &&
+             data.projectId == projectId &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000 &&
+             isValidStr(data.title, 1, 160) &&
+             isValidStr(data.scriptText, 1, 10000) &&
+             data.multiSpeaker is bool &&
+             (!('selectedTakeId' in data) || data.selectedTakeId == null || isValidId(data.selectedTakeId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTake(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'label', 'scriptSnapshot', 'voicePrimary', 'multiSpeaker',
+               'styleDirection', 'languageCode', 'modelId', 'localFileName',
+               'durationMs', 'waveformPeaks', 'favorite', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'lineId', 'projectId', 'label', 'scriptSnapshot',
+               'voicePrimary', 'voiceSecondary', 'multiSpeaker', 'styleDirection',
+               'languageCode', 'modelId', 'localFileName', 'durationMs',
+               'waveformPeaks', 'favorite', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId == userId &&
+             (!('lineId' in data) || data.lineId == null || isValidId(data.lineId)) &&
+             (!('projectId' in data) || data.projectId == null || isValidId(data.projectId)) &&
+             isValidStr(data.label, 1, 160) &&
+             isValidStr(data.scriptSnapshot, 1, 10000) &&
+             isValidStr(data.voicePrimary, 1, 64) &&
+             (!('voiceSecondary' in data) || data.voiceSecondary == null || isValidStr(data.voiceSecondary, 1, 64)) &&
+             data.multiSpeaker is bool &&
+             isValidStr(data.styleDirection, 0, 500) &&
+             isValidStr(data.languageCode, 1, 32) &&
+             isValidStr(data.modelId, 1, 80) &&
+             isValidStr(data.localFileName, 0, 260) &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
+             data.waveformPeaks is list && data.waveformPeaks.size() <= 128 &&
+             data.favorite is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'preferredModelId', 'defaultVoiceId', 'defaultStylePreset',
+               'defaultLanguageCode', 'defaultExportQuality', 'themeMode',
+               'favoriteVoiceIds', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'preferredModelId', 'defaultVoiceId', 'defaultStylePreset',
+               'defaultLanguageCode', 'defaultExportQuality', 'themeMode',
+               'favoriteVoiceIds', 'updatedAt'
+             ]) &&
+             data.userId == userId &&
+             isValidStr(data.preferredModelId, 1, 80) &&
+             isValidStr(data.defaultVoiceId, 1, 64) &&
+             isValidStr(data.defaultStylePreset, 1, 40) &&
+             isValidStr(data.defaultLanguageCode, 1, 32) &&
+             isValidStr(data.defaultExportQuality, 1, 40) &&
+             isValidStr(data.themeMode, 1, 20) &&
+             data.favoriteVoiceIds is list && data.favoriteVoiceIds.size() <= 40 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId) && isOwner(userId) &&
+                      isValidUserProfile(incoming(), userId) &&
+                      incoming().uid == existing().uid &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      match /projects/{projectId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(projectId) && isOwner(userId) &&
+                        isValidProject(incoming(), userId);
+        allow update: if isValidId(userId) && isValidId(projectId) && isOwner(userId) &&
+                        isValidProject(incoming(), userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+
+        match /lines/{lineId} {
+          allow get, list: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+          allow create: if isValidId(userId) && isValidId(projectId) && isValidId(lineId) &&
+                          isOwner(userId) && isValidScriptLine(incoming(), userId, projectId);
+          allow update: if isValidId(userId) && isValidId(projectId) && isValidId(lineId) &&
+                          isOwner(userId) && isValidScriptLine(incoming(), userId, projectId) &&
+                          incoming().userId == existing().userId &&
+                          incoming().projectId == existing().projectId &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'orderIndex', 'title', 'scriptText', 'multiSpeaker', 'selectedTakeId', 'updatedAt'
+                          ]);
+          allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(lineId) && isOwner(userId);
+        }
+      }
+
+      match /takes/{takeId} {
+        allow get, list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(takeId) && isOwner(userId) &&
+                        isValidTake(incoming(), userId);
+        allow update: if isValidId(userId) && isValidId(takeId) && isOwner(userId) &&
+                        isValidTake(incoming(), userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().createdAt == existing().createdAt &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['label', 'favorite', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(takeId) && isOwner(userId);
+      }
+
+      match /preferences/{prefId} {
+        allow get, list: if isValidId(userId) && isOwner(userId) && prefId == 'settings';
+        allow create: if isValidId(userId) && isOwner(userId) && prefId == 'settings' &&
+                        isValidPreferences(incoming(), userId);
+        allow update: if isValidId(userId) && isOwner(userId) && prefId == 'settings' &&
+                        isValidPreferences(incoming(), userId) &&
+                        incoming().userId == existing().userId &&
+                        incoming().diff(existing()).affectedKeys().hasOnly([
+                          'preferredModelId', 'defaultVoiceId', 'defaultStylePreset',
+                          'defaultLanguageCode', 'defaultExportQuality', 'themeMode',
+                          'favoriteVoiceIds', 'updatedAt'
+                        ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

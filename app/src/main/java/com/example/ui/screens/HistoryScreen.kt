@@ -82,7 +82,7 @@ fun HistoryScreen(
         Column {
             Text("Generation History", style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = "${takes.size} saved voiceover clip${if (takes.size == 1) "" else "s"} on device",
+                text = "${takes.size} saved voiceover clip${if (takes.size == 1) "" else "s"} synced to cloud",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -123,7 +123,7 @@ fun HistoryScreen(
                     )
                     Text("No saved takes yet", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = "Every speech clip you generate in Studio or Batch is saved locally here for replay, re-generation, and export.",
+                        text = "Every speech clip you generate in Studio or Batch syncs to your account for replay, re-generation, and export.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

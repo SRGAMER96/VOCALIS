@@ -1,0 +1,120 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Vocalis user profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "description": "User email address" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last sign-in/update" }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Voiceover project grouping script lines and takes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Project display title" },
+        "description": { "type": "string", "description": "Optional project brief or notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp" }
+      },
+      "required": ["userId", "name", "description", "createdAt", "updatedAt"]
+    },
+    "ScriptLine": {
+      "title": "ScriptLine",
+      "description": "An individual line or scene inside a voiceover project.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "projectId": { "type": "string", "description": "Parent project document ID" },
+        "orderIndex": { "type": "integer", "description": "0-based display order index" },
+        "title": { "type": "string", "description": "Line or scene title" },
+        "scriptText": { "type": "string", "description": "Script content for TTS synthesis" },
+        "multiSpeaker": { "type": "boolean", "description": "Whether the line uses dual-speaker dialogue" },
+        "selectedTakeId": { "type": "string", "description": "Optional winning take ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp" }
+      },
+      "required": ["userId", "projectId", "orderIndex", "title", "scriptText", "multiSpeaker", "createdAt", "updatedAt"]
+    },
+    "Take": {
+      "title": "Take",
+      "description": "Metadata for a generated voiceover take (audio file stored locally on-device).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "lineId": { "type": "string", "description": "Optional parent script line ID" },
+        "projectId": { "type": "string", "description": "Optional parent project ID" },
+        "label": { "type": "string", "description": "User-facing take label" },
+        "scriptSnapshot": { "type": "string", "description": "Script text used for this generation" },
+        "voicePrimary": { "type": "string", "description": "Primary Gemini voice ID" },
+        "voiceSecondary": { "type": "string", "description": "Optional secondary voice ID for multi-speaker" },
+        "multiSpeaker": { "type": "boolean", "description": "Whether dual-speaker mode was used" },
+        "styleDirection": { "type": "string", "description": "Voice performance direction prompt" },
+        "languageCode": { "type": "string", "description": "BCP-47 language code or auto" },
+        "modelId": { "type": "string", "description": "Gemini TTS model identifier" },
+        "localFileName": { "type": "string", "description": "On-device WAV filename in files/audio" },
+        "durationMs": { "type": "integer", "description": "Audio duration in milliseconds" },
+        "waveformPeaks": { "type": "array", "items": { "type": "number" }, "description": "Normalized waveform amplitude peaks" },
+        "favorite": { "type": "boolean", "description": "Whether starred as favorite" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp" }
+      },
+      "required": [
+        "userId", "label", "scriptSnapshot", "voicePrimary", "multiSpeaker",
+        "styleDirection", "languageCode", "modelId", "localFileName",
+        "durationMs", "waveformPeaks", "favorite", "createdAt", "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Synced studio defaults and appearance preferences (excludes local API keys).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "preferredModelId": { "type": "string", "description": "Selected Gemini TTS model" },
+        "defaultVoiceId": { "type": "string", "description": "Default primary voice ID" },
+        "defaultStylePreset": { "type": "string", "description": "Default style preset enum name" },
+        "defaultLanguageCode": { "type": "string", "description": "Default language selector code" },
+        "defaultExportQuality": { "type": "string", "description": "Default export quality enum name" },
+        "themeMode": { "type": "string", "description": "App theme mode enum name" },
+        "favoriteVoiceIds": { "type": "array", "items": { "type": "string" }, "description": "Starred voice IDs" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification server timestamp" }
+      },
+      "required": [
+        "userId", "preferredModelId", "defaultVoiceId", "defaultStylePreset",
+        "defaultLanguageCode", "defaultExportQuality", "themeMode", "favoriteVoiceIds", "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document owned by userId"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned voiceover projects"
+    },
+    "/users/{userId}/projects/{projectId}/lines/{lineId}": {
+      "schema": { "$ref": "#/entities/ScriptLine" },
+      "description": "Script lines belonging to a user-owned project"
+    },
+    "/users/{userId}/takes/{takeId}": {
+      "schema": { "$ref": "#/entities/Take" },
+      "description": "User-owned generated voiceover takes metadata"
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-owned studio preferences (document ID: settings)"
+    }
+  }
+}

@@ -110,6 +110,9 @@ private data class PendingZipExport(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VocalisRoot(
+    userDisplayName: String,
+    userEmail: String,
+    onSignOut: () -> Unit,
     studioViewModel: StudioViewModel,
     libraryViewModel: LibraryViewModel,
     batchViewModel: BatchViewModel,
@@ -476,6 +479,9 @@ fun VocalisRoot(
                             StudioDestination.SETTINGS -> {
                                 SettingsScreen(
                                     settings = settings,
+                                    userDisplayName = userDisplayName,
+                                    userEmail = userEmail,
+                                    onSignOut = onSignOut,
                                     onSaveApiKey = settingsViewModel::saveCustomApiKey,
                                     onToggleCustomApiKey = settingsViewModel::setUseCustomApiKey,
                                     onModelChange = settingsViewModel::setPreferredModel,

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -128,9 +129,11 @@ class LibraryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val compareLine: StateFlow<ScriptLineEntity?> = _compareLineId
-        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeLine(id) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val compareLine: StateFlow<ScriptLineEntity?> = combine(_compareLineId, _selectedProjectId) { lineId, projectId ->
+        lineId to projectId
+    }.flatMapLatest { (lineId, projectId) ->
+        if (lineId == null) flowOf(null) else repository.observeLine(lineId, projectId)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val compareTakes: StateFlow<List<TakeEntity>> = _compareLineId
@@ -144,7 +147,12 @@ class LibraryViewModel(
     fun setHistorySearch(query: String) { _historySearch.value = query }
 
     fun toggleFavoriteVoice(voiceId: String) {
-        viewModelScope.launch { settingsRepository.toggleFavoriteVoice(voiceId) }
+        viewModelScope.launch {
+            settingsRepository.toggleFavoriteVoice(voiceId)
+            val uid = repository.currentActiveUid() ?: return@launch
+            val updated = settingsRepository.settingsFlow.first()
+            repository.pushPreferencesToCloud(uid, updated)
+        }
     }
 
     fun previewVoice(voice: VoiceProfile) {
@@ -181,6 +189,11 @@ class LibraryViewModel(
     }
 
     fun playTake(take: TakeEntity) {
+        val fileExists = take.audioFilePath.isNotBlank() && java.io.File(take.audioFilePath).exists()
+        if (!fileExists) {
+            _errors.tryEmit("Audio file was created on another device. Tap Re-edit to regenerate it locally.")
+            return
+        }
         val peaks = take.waveformPeaksCsv.split(",").mapNotNull { it.toFloatOrNull() }
         val voiceLabel = if (take.isMultiSpeaker && take.voiceSecondary != null) {
             "${take.voicePrimary} & ${take.voiceSecondary}"
@@ -199,11 +212,17 @@ class LibraryViewModel(
 
     fun renameTake(takeId: String, newName: String) {
         if (newName.isBlank()) return
-        viewModelScope.launch { repository.renameTake(takeId, newName) }
+        viewModelScope.launch {
+            runCatching { repository.renameTake(takeId, newName) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to rename take.") }
+        }
     }
 
     fun toggleTakeFavorite(take: TakeEntity) {
-        viewModelScope.launch { repository.toggleTakeFavorite(take.id, !take.isFavorite) }
+        viewModelScope.launch {
+            runCatching { repository.toggleTakeFavorite(take.id, !take.isFavorite) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to update favorite.") }
+        }
     }
 
     fun deleteTake(take: TakeEntity) {
@@ -211,7 +230,8 @@ class LibraryViewModel(
             if (playerController.state.value.activeClipId == take.id) {
                 playerController.stopAndClear()
             }
-            repository.deleteTake(take)
+            runCatching { repository.deleteTake(take) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to delete take.") }
         }
     }
 
@@ -227,8 +247,10 @@ class LibraryViewModel(
     fun createProject(name: String, description: String) {
         if (name.isBlank()) return
         viewModelScope.launch {
-            val created = repository.createProject(name, description)
-            _selectedProjectId.value = created.id
+            runCatching {
+                val created = repository.createProject(name, description)
+                _selectedProjectId.value = created.id
+            }.onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to create project.") }
         }
     }
 
@@ -238,7 +260,8 @@ class LibraryViewModel(
                 _selectedProjectId.value = null
                 _compareLineId.value = null
             }
-            repository.deleteProject(projectId)
+            runCatching { repository.deleteProject(projectId) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to delete project.") }
         }
     }
 
@@ -247,19 +270,26 @@ class LibraryViewModel(
         if (title.isBlank() || scriptText.isBlank()) return
         viewModelScope.launch {
             val nextIndex = projectLines.value.size
-            repository.addLineToProject(projectId, title, scriptText, nextIndex, isMultiSpeaker)
+            runCatching { repository.addLineToProject(projectId, title, scriptText, nextIndex, isMultiSpeaker) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to add script line.") }
         }
     }
 
     fun deleteLine(lineId: String) {
+        val projectId = _selectedProjectId.value
         viewModelScope.launch {
             if (_compareLineId.value == lineId) _compareLineId.value = null
-            repository.deleteLine(lineId)
+            runCatching { repository.deleteLine(lineId, projectId) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to delete line.") }
         }
     }
 
     fun promoteTakeAsWinner(lineId: String, takeId: String) {
-        viewModelScope.launch { repository.promoteTakeAsSelected(lineId, takeId) }
+        val projectId = _selectedProjectId.value
+        viewModelScope.launch {
+            runCatching { repository.promoteTakeAsSelected(lineId, takeId, projectId) }
+                .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to select winning take.") }
+        }
     }
 
     class Factory(

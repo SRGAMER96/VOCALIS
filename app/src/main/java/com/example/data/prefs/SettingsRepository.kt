@@ -128,4 +128,16 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.FAVORITE_VOICES] = current.joinToString(",")
         }
     }
+
+    suspend fun applyCloudPreferences(remote: UserSettings) {
+        context.vocalisDataStore.edit { prefs ->
+            prefs[Keys.PREFERRED_MODEL_ID] = remote.preferredModelId
+            prefs[Keys.DEFAULT_VOICE_ID] = remote.defaultVoiceId
+            prefs[Keys.DEFAULT_STYLE_PRESET] = remote.defaultStylePreset.name
+            prefs[Keys.DEFAULT_LANGUAGE_CODE] = remote.defaultLanguageCode
+            prefs[Keys.DEFAULT_EXPORT_QUALITY] = remote.defaultExportQuality.name
+            prefs[Keys.THEME_MODE] = remote.themeMode.name
+            prefs[Keys.FAVORITE_VOICES] = remote.favoriteVoiceIds.joinToString(",")
+        }
+    }
 }
