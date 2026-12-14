@@ -16,22 +16,15 @@ import com.example.data.model.TtsModelOption
 import com.example.data.model.VoiceProfile
 import com.example.data.prefs.SettingsRepository
 import com.example.data.prefs.UserSettings
-import com.example.data.remote.AuthManager
-import com.example.data.remote.CloudSyncRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 data class GenerationProgress(
     val currentChunk: Int,
@@ -45,9 +38,7 @@ class VocalisRepository(
     private val scriptLineDao: ScriptLineDao,
     private val takeDao: TakeDao,
     private val settingsRepository: SettingsRepository,
-    private val ttsGateway: TtsGateway,
-    private val cloudSyncRepository: CloudSyncRepository,
-    private val authManager: AuthManager
+    private val ttsGateway: TtsGateway
 ) {
     private val audioDir: File
         get() = File(context.filesDir, "audio").apply { mkdirs() }
@@ -55,68 +46,23 @@ class VocalisRepository(
     private val previewDir: File
         get() = File(context.cacheDir, "voice_previews").apply { mkdirs() }
 
-    private val lineToProjectCache = ConcurrentHashMap<String, String>()
+    val allProjects: Flow<List<ProjectEntity>> = projectDao.getAllProjects()
 
-    fun currentActiveUid(): String? = authManager.activeSyncUid.value
-
-    suspend fun pushPreferencesToCloud(uid: String, settings: UserSettings) {
-        cloudSyncRepository.savePreferences(uid, settings)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeCloudPreferences() = authManager.activeSyncUid.flatMapLatest { uid ->
-        if (uid == null) flowOf(null)
-        else cloudSyncRepository.observePreferences(uid)
-    }
-
-    private fun requireActiveUid(): String =
-        authManager.activeSyncUid.value
-            ?: throw IllegalStateException("Please sign in with Google to access cloud storage.")
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val allProjects: Flow<List<ProjectEntity>> = authManager.activeSyncUid.flatMapLatest { uid ->
-        if (uid == null) flowOf(emptyList())
-        else cloudSyncRepository.observeProjects(uid)
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val allTakes: Flow<List<TakeEntity>> = authManager.activeSyncUid.flatMapLatest { uid ->
-        if (uid == null) flowOf(emptyList())
-        else cloudSyncRepository.observeTakes(uid)
-    }
+    val allTakes: Flow<List<TakeEntity>> = takeDao.getAllTakes()
 
     val settingsFlow: Flow<UserSettings> = settingsRepository.settingsFlow
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeProject(projectId: String): Flow<ProjectEntity?> =
-        authManager.activeSyncUid.flatMapLatest { uid ->
-            if (uid == null) flowOf(null)
-            else cloudSyncRepository.observeProject(uid, projectId)
-        }
+        projectDao.observeProject(projectId)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun getLinesForProject(projectId: String): Flow<List<ScriptLineEntity>> =
-        authManager.activeSyncUid.flatMapLatest { uid ->
-            if (uid == null) flowOf(emptyList())
-            else cloudSyncRepository.observeLinesForProject(uid, projectId).onEach { lines ->
-                lines.forEach { line -> lineToProjectCache[line.id] = line.projectId }
-            }
-        }
+        scriptLineDao.getLinesForProject(projectId)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeLine(lineId: String, projectIdHint: String? = null): Flow<ScriptLineEntity?> =
-        authManager.activeSyncUid.flatMapLatest { uid ->
-            val projectId = projectIdHint ?: lineToProjectCache[lineId]
-            if (uid == null || projectId == null) flowOf(null)
-            else cloudSyncRepository.observeLine(uid, projectId, lineId)
-        }
+    fun observeLine(lineId: String): Flow<ScriptLineEntity?> =
+        scriptLineDao.observeLine(lineId)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     fun getTakesForLine(lineId: String): Flow<List<TakeEntity>> =
-        authManager.activeSyncUid.flatMapLatest { uid ->
-            if (uid == null) flowOf(emptyList())
-            else cloudSyncRepository.observeTakesForLine(uid, lineId)
-        }
+        takeDao.getTakesForLine(lineId)
 
     suspend fun generateVoiceover(
         rawScript: String,
@@ -131,7 +77,6 @@ class VocalisRepository(
         targetProjectId: String? = null,
         onProgress: (GenerationProgress) -> Unit
     ): TakeEntity {
-        val uid = requireActiveUid()
         val settings = settingsRepository.settingsFlow.first()
         val segments = AudioProcessor.parseScriptSegments(
             rawScript = rawScript,
@@ -229,8 +174,6 @@ class VocalisRepository(
             if (previewWords.length >= 34) "$previewWords…" else previewWords.ifBlank { "Untitled Take" }
         }
 
-        val resolvedProjectId = targetProjectId ?: targetLineId?.let { lineToProjectCache[it] }
-
         val take = TakeEntity(
             id = takeId,
             lineId = targetLineId,
@@ -247,16 +190,16 @@ class VocalisRepository(
             waveformPeaksCsv = peaks.joinToString(",") { "%.3f".format(it) }
         )
 
-        // Persist local mirror & sync metadata to Firestore
         takeDao.insertTake(take)
-        cloudSyncRepository.saveTake(uid, take, resolvedProjectId, peaks).getOrThrow()
 
-        if (targetLineId != null && resolvedProjectId != null) {
-            val line = observeLine(targetLineId, resolvedProjectId).first()
-            if (line != null && line.selectedTakeId == null) {
-                cloudSyncRepository.setSelectedTake(uid, resolvedProjectId, targetLineId, take.id)
+        if (targetLineId != null) {
+            val line = scriptLineDao.getLineById(targetLineId)
+            if (line != null) {
+                if (line.selectedTakeId == null) {
+                    scriptLineDao.setSelectedTake(targetLineId, take.id)
+                }
+                projectDao.touchProject(targetProjectId ?: line.projectId)
             }
-            cloudSyncRepository.touchProject(uid, resolvedProjectId)
         }
         return take
     }
@@ -291,7 +234,7 @@ class VocalisRepository(
     ) = withContext(Dispatchers.IO) {
         val file = File(wavFilePath)
         if (!file.exists()) {
-            throw FileNotFoundException("Local audio file is not present on this device. Re-edit and regenerate to export.")
+            throw FileNotFoundException("Local audio file is missing on this device. Re-edit and regenerate to export.")
         }
         val (pcm24k, sourceRate) = AudioProcessor.readPcmFromWavFile(file)
         val resampled = if (sourceRate == quality.wavSampleRate) {
@@ -339,19 +282,15 @@ class VocalisRepository(
     }
 
     suspend fun renameTake(takeId: String, newName: String) {
-        val uid = requireActiveUid()
-        cloudSyncRepository.renameTake(uid, takeId, newName).getOrThrow()
+        takeDao.renameTake(takeId, newName.trim())
     }
 
     suspend fun toggleTakeFavorite(takeId: String, isFavorite: Boolean) {
-        val uid = requireActiveUid()
-        cloudSyncRepository.setTakeFavorite(uid, takeId, isFavorite).getOrThrow()
+        takeDao.setFavorite(takeId, isFavorite)
     }
 
     suspend fun deleteTake(take: TakeEntity) {
-        val uid = requireActiveUid()
-        cloudSyncRepository.deleteTake(uid, take.id).getOrThrow()
-        runCatching { takeDao.deleteTakeById(take.id) }
+        takeDao.deleteTakeById(take.id)
         if (take.audioFilePath.isNotBlank()) {
             withContext(Dispatchers.IO) {
                 runCatching { File(take.audioFilePath).delete() }
@@ -360,20 +299,16 @@ class VocalisRepository(
     }
 
     suspend fun createProject(name: String, description: String): ProjectEntity {
-        val uid = requireActiveUid()
-        val projectId = UUID.randomUUID().toString()
         val project = ProjectEntity(
-            id = projectId,
             name = name.trim(),
             description = description.trim()
         )
-        cloudSyncRepository.createProject(uid, projectId, name, description).getOrThrow()
+        projectDao.insertProject(project)
         return project
     }
 
     suspend fun deleteProject(projectId: String) {
-        val uid = requireActiveUid()
-        cloudSyncRepository.deleteProject(uid, projectId).getOrThrow()
+        projectDao.deleteProjectById(projectId)
     }
 
     suspend fun addLineToProject(
@@ -383,7 +318,6 @@ class VocalisRepository(
         orderIndex: Int,
         isMultiSpeaker: Boolean
     ): ScriptLineEntity {
-        val uid = requireActiveUid()
         val line = ScriptLineEntity(
             projectId = projectId,
             orderIndex = orderIndex,
@@ -391,26 +325,21 @@ class VocalisRepository(
             scriptText = scriptText,
             isMultiSpeaker = isMultiSpeaker
         )
-        lineToProjectCache[line.id] = projectId
-        cloudSyncRepository.createLine(uid, line).getOrThrow()
+        scriptLineDao.insertLine(line)
+        projectDao.touchProject(projectId)
         return line
     }
 
     suspend fun updateLineScript(line: ScriptLineEntity) {
-        val uid = requireActiveUid()
-        lineToProjectCache[line.id] = line.projectId
-        cloudSyncRepository.updateLineScript(uid, line).getOrThrow()
+        scriptLineDao.updateLine(line.copy(updatedAt = System.currentTimeMillis()))
+        projectDao.touchProject(line.projectId)
     }
 
-    suspend fun promoteTakeAsSelected(lineId: String, takeId: String, projectIdHint: String? = null) {
-        val uid = requireActiveUid()
-        val projectId = projectIdHint ?: lineToProjectCache[lineId] ?: return
-        cloudSyncRepository.setSelectedTake(uid, projectId, lineId, takeId).getOrThrow()
+    suspend fun promoteTakeAsSelected(lineId: String, takeId: String) {
+        scriptLineDao.setSelectedTake(lineId, takeId)
     }
 
-    suspend fun deleteLine(lineId: String, projectIdHint: String? = null) {
-        val uid = requireActiveUid()
-        val projectId = projectIdHint ?: lineToProjectCache[lineId] ?: return
-        cloudSyncRepository.deleteLine(uid, projectId, lineId).getOrThrow()
+    suspend fun deleteLine(lineId: String) {
+        scriptLineDao.deleteLineById(lineId)
     }
 }

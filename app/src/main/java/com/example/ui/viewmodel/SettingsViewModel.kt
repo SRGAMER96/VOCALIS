@@ -11,11 +11,9 @@ import com.example.data.model.ExportQuality
 import com.example.data.model.StylePreset
 import com.example.data.prefs.SettingsRepository
 import com.example.data.prefs.UserSettings
-import com.example.data.remote.CloudMapper
 import com.example.data.repository.VocalisRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.OutputStream
@@ -30,29 +28,6 @@ class SettingsViewModel(
     val settings: StateFlow<UserSettings> = settingsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
 
-    init {
-        viewModelScope.launch {
-            repository.observeCloudPreferences().collect { doc ->
-                val uid = repository.currentActiveUid() ?: return@collect
-                val local = settingsRepository.settingsFlow.first()
-                if (doc != null && doc.exists()) {
-                    val merged = CloudMapper.applyRemotePreferences(doc, local)
-                    if (merged != null && merged != local) {
-                        settingsRepository.applyCloudPreferences(merged)
-                    }
-                } else if (doc != null && !doc.exists()) {
-                    repository.pushPreferencesToCloud(uid, local)
-                }
-            }
-        }
-    }
-
-    private suspend fun pushCurrentPreferencesToCloud() {
-        val uid = repository.currentActiveUid() ?: return
-        val current = settingsRepository.settingsFlow.first()
-        repository.pushPreferencesToCloud(uid, current)
-    }
-
     fun saveCustomApiKey(key: String) {
         viewModelScope.launch { settingsRepository.setCustomApiKey(key) }
     }
@@ -62,45 +37,27 @@ class SettingsViewModel(
     }
 
     fun setPreferredModel(modelId: String) {
-        viewModelScope.launch {
-            settingsRepository.setPreferredModelId(modelId)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setPreferredModelId(modelId) }
     }
 
     fun setDefaultVoice(voiceId: String) {
-        viewModelScope.launch {
-            settingsRepository.setDefaultVoiceId(voiceId)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setDefaultVoiceId(voiceId) }
     }
 
     fun setDefaultStylePreset(preset: StylePreset) {
-        viewModelScope.launch {
-            settingsRepository.setDefaultStylePreset(preset)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setDefaultStylePreset(preset) }
     }
 
     fun setDefaultLanguageCode(code: String) {
-        viewModelScope.launch {
-            settingsRepository.setDefaultLanguageCode(code)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setDefaultLanguageCode(code) }
     }
 
     fun setDefaultExportQuality(quality: ExportQuality) {
-        viewModelScope.launch {
-            settingsRepository.setDefaultExportQuality(quality)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setDefaultExportQuality(quality) }
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        viewModelScope.launch {
-            settingsRepository.setThemeMode(mode)
-            pushCurrentPreferencesToCloud()
-        }
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
     }
 
     fun exportTake(

@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -129,11 +128,9 @@ class LibraryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val compareLine: StateFlow<ScriptLineEntity?> = combine(_compareLineId, _selectedProjectId) { lineId, projectId ->
-        lineId to projectId
-    }.flatMapLatest { (lineId, projectId) ->
-        if (lineId == null) flowOf(null) else repository.observeLine(lineId, projectId)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val compareLine: StateFlow<ScriptLineEntity?> = _compareLineId
+        .flatMapLatest { id -> if (id == null) flowOf(null) else repository.observeLine(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val compareTakes: StateFlow<List<TakeEntity>> = _compareLineId
@@ -149,9 +146,6 @@ class LibraryViewModel(
     fun toggleFavoriteVoice(voiceId: String) {
         viewModelScope.launch {
             settingsRepository.toggleFavoriteVoice(voiceId)
-            val uid = repository.currentActiveUid() ?: return@launch
-            val updated = settingsRepository.settingsFlow.first()
-            repository.pushPreferencesToCloud(uid, updated)
         }
     }
 
@@ -191,7 +185,7 @@ class LibraryViewModel(
     fun playTake(take: TakeEntity) {
         val fileExists = take.audioFilePath.isNotBlank() && java.io.File(take.audioFilePath).exists()
         if (!fileExists) {
-            _errors.tryEmit("Audio file was created on another device. Tap Re-edit to regenerate it locally.")
+            _errors.tryEmit("Local audio file is missing on this device. Tap Re-edit to regenerate it.")
             return
         }
         val peaks = take.waveformPeaksCsv.split(",").mapNotNull { it.toFloatOrNull() }
@@ -276,18 +270,16 @@ class LibraryViewModel(
     }
 
     fun deleteLine(lineId: String) {
-        val projectId = _selectedProjectId.value
         viewModelScope.launch {
             if (_compareLineId.value == lineId) _compareLineId.value = null
-            runCatching { repository.deleteLine(lineId, projectId) }
+            runCatching { repository.deleteLine(lineId) }
                 .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to delete line.") }
         }
     }
 
     fun promoteTakeAsWinner(lineId: String, takeId: String) {
-        val projectId = _selectedProjectId.value
         viewModelScope.launch {
-            runCatching { repository.promoteTakeAsSelected(lineId, takeId, projectId) }
+            runCatching { repository.promoteTakeAsSelected(lineId, takeId) }
                 .onFailure { if (it is CancellationException) throw it else _errors.tryEmit(it.localizedMessage ?: "Failed to select winning take.") }
         }
     }

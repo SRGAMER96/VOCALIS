@@ -7,6 +7,7 @@ import com.example.data.model.TtsModelOption
 import com.example.data.model.VoiceCatalog
 import com.example.data.prefs.UserSettings
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.InlineDataPart
@@ -132,6 +133,14 @@ class TtsGateway {
         prompt: String,
         voiceName: String
     ): ByteArray {
+        val firebaseReady = runCatching { FirebaseApp.getInstance() }.isSuccess
+        if (!firebaseReady) {
+            throw TtsException(
+                "Built-in AI is unavailable in this build. Open Settings and enable 'Use Custom Gemini API Key' with your free Gemini API key.",
+                isRetryable = false
+            )
+        }
+
         try {
             val config = generationConfig {
                 responseModalities = listOf(ResponseModality.AUDIO)

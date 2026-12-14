@@ -25,13 +25,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,16 +42,11 @@ import com.example.ai.configureAppCheck
 import com.example.data.prefs.UserSettings
 import com.example.di.AppContainer
 import com.example.ui.VocalisRoot
-import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.VocalisTheme
 import com.example.ui.viewmodel.BatchViewModel
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.SettingsViewModel
 import com.example.ui.viewmodel.StudioViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.launch
 
 private const val TAG = "MainActivity"
 
@@ -62,7 +54,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firebase App Check with launch intent before UI or Firebase operations
+        // Configure Firebase App Check with launch intent before UI or AI operations
         configureAppCheck(this, intent)
 
         enableEdgeToEdge()
@@ -89,9 +81,6 @@ class MainActivity : ComponentActivity() {
             var retryTrigger by remember { mutableIntStateOf(0) }
             val containerResult = remember(retryTrigger) {
                 runCatching {
-                    if (FirebaseApp.getApps(applicationContext).isEmpty()) {
-                        FirebaseApp.initializeApp(applicationContext)
-                    }
                     AppContainer(applicationContext)
                 }.onFailure { err ->
                     Log.e(TAG, "Failed to initialize Vocalis container", err)
@@ -114,85 +103,45 @@ class MainActivity : ComponentActivity() {
                 return@setContent
             }
 
-            val scope = rememberCoroutineScope()
             val settings by container.settingsRepository.settingsFlow.collectAsStateWithLifecycle(
                 initialValue = UserSettings()
             )
-            val initialFirebaseUser = remember {
-                runCatching { Firebase.auth.currentUser }.getOrNull()
-            }
-            val currentUser by remember(container) {
-                container.authManager.authState
-            }.collectAsStateWithLifecycle(initialValue = initialFirebaseUser)
 
             VocalisTheme(themeMode = settings.themeMode) {
-                val user = currentUser
-                if (user == null) {
-                    AuthScreen(authManager = container.authManager)
-                } else {
-                    key(user.uid) {
-                        LaunchedEffect(user.uid) {
-                            container.authManager.syncActiveUid(user.uid)
-                            container.cloudSyncRepository.ensureUserProfile(user)
-                        }
+                val studioViewModel: StudioViewModel = viewModel(
+                    factory = StudioViewModel.Factory(
+                        container.repository,
+                        container.playerController
+                    )
+                )
+                val libraryViewModel: LibraryViewModel = viewModel(
+                    factory = LibraryViewModel.Factory(
+                        container.repository,
+                        container.settingsRepository,
+                        container.playerController
+                    )
+                )
+                val batchViewModel: BatchViewModel = viewModel(
+                    factory = BatchViewModel.Factory(
+                        container.repository,
+                        container.playerController
+                    )
+                )
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.Factory(
+                        container.settingsRepository,
+                        container.repository
+                    )
+                )
 
-                        val studioViewModel: StudioViewModel = viewModel(
-                            key = "studio_${user.uid}",
-                            factory = StudioViewModel.Factory(
-                                container.repository,
-                                container.playerController
-                            )
-                        )
-                        val libraryViewModel: LibraryViewModel = viewModel(
-                            key = "library_${user.uid}",
-                            factory = LibraryViewModel.Factory(
-                                container.repository,
-                                container.settingsRepository,
-                                container.playerController
-                            )
-                        )
-                        val batchViewModel: BatchViewModel = viewModel(
-                            key = "batch_${user.uid}",
-                            factory = BatchViewModel.Factory(
-                                container.repository,
-                                container.playerController
-                            )
-                        )
-                        val settingsViewModel: SettingsViewModel = viewModel(
-                            key = "settings_${user.uid}",
-                            factory = SettingsViewModel.Factory(
-                                container.settingsRepository,
-                                container.repository
-                            )
-                        )
-
-                        val rawEmail = user.email.orEmpty()
-                        val displayUsername = user.displayName?.takeIf { it.isNotBlank() }
-                            ?: rawEmail.substringBefore("@")
-                        val formattedSubtitle = if (rawEmail.endsWith("@users.vocalis.app")) {
-                            "@${rawEmail.substringBefore("@")}"
-                        } else {
-                            rawEmail
-                        }
-
-                        VocalisRoot(
-                            userDisplayName = displayUsername,
-                            userEmail = formattedSubtitle,
-                            onSignOut = {
-                                scope.launch {
-                                    container.playerController.stopAndClear()
-                                    container.authManager.signOut(this@MainActivity)
-                                }
-                            },
-                            studioViewModel = studioViewModel,
-                            libraryViewModel = libraryViewModel,
-                            batchViewModel = batchViewModel,
-                            settingsViewModel = settingsViewModel,
-                            playerController = container.playerController,
-                            repository = container.repository
-                        )
-                    }
-                }
+                VocalisRoot(
+                    studioViewModel = studioViewModel,
+                    libraryViewModel = libraryViewModel,
+                    batchViewModel = batchViewModel,
+                    settingsViewModel = settingsViewModel,
+                    playerController = container.playerController,
+                    repository = container.repository
+                )
             }
         }
     }
