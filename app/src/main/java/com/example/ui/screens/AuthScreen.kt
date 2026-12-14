@@ -22,10 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MultilineChart
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MultilineChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,13 +66,17 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.Center
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
@@ -140,7 +144,8 @@ fun AuthScreen(
                         Text(
                             text = "Vocalis",
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                         Text(
                             text = "AI Voiceover Studio • Cloud Synced",
@@ -179,7 +184,7 @@ fun AuthScreen(
                             subtitle = "Access scripts, takes, and favorites privately under your account."
                         )
                         FeatureRow(
-                            icon = Icons.Filled.MultilineChart,
+                            icon = Icons.AutoMirrored.Filled.MultilineChart,
                             title = "30 Gemini Voices & Multi-Speaker",
                             subtitle = "Direct vocal direction, pauses, emphasis, and WAV/MP3/ZIP export."
                         )
@@ -251,6 +256,7 @@ fun AuthScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

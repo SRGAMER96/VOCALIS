@@ -1,11 +1,17 @@
 package com.example.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.example.data.model.AppThemeMode
 
 private val VocalisDarkColorScheme = darkColorScheme(
@@ -56,6 +62,12 @@ private val VocalisLightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+private tailrec fun Context.findThemeActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findThemeActivity()
+    else -> null
+}
+
 @Composable
 fun VocalisTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -65,6 +77,18 @@ fun VocalisTheme(
         AppThemeMode.DARK -> true
         AppThemeMode.LIGHT -> false
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val activity = view.context.findThemeActivity()
+            if (activity != null) {
+                val controller = WindowCompat.getInsetsController(activity.window, view)
+                controller.isAppearanceLightStatusBars = !useDark
+                controller.isAppearanceLightNavigationBars = !useDark
+            }
+        }
     }
 
     MaterialTheme(
