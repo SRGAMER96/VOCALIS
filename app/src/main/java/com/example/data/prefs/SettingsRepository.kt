@@ -2,9 +2,11 @@ package com.example.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppThemeMode
@@ -12,9 +14,14 @@ import com.example.data.model.ExportQuality
 import com.example.data.model.StylePreset
 import com.example.data.model.TtsModelOption
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.vocalisDataStore: DataStore<Preferences> by preferencesDataStore(name = "vocalis_settings")
+private val Context.vocalisDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "vocalis_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 data class UserSettings(
     val customApiKey: String = "",
@@ -41,29 +48,37 @@ class SettingsRepository(private val context: Context) {
         val FAVORITE_VOICES = stringPreferencesKey("favorite_voices")
     }
 
-    val settingsFlow: Flow<UserSettings> = context.vocalisDataStore.data.map { prefs ->
-        val favsRaw = prefs[Keys.FAVORITE_VOICES]
-        val favs = favsRaw?.split(",")?.filter { it.isNotBlank() }?.toSet()
-            ?: setOf("Kore", "Charon", "Sulafat", "Puck")
+    val settingsFlow: Flow<UserSettings> = context.vocalisDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            val favsRaw = prefs[Keys.FAVORITE_VOICES]
+            val favs = favsRaw?.split(",")?.filter { it.isNotBlank() }?.toSet()
+                ?: setOf("Kore", "Charon", "Sulafat", "Puck")
 
-        UserSettings(
-            customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
-            useCustomApiKey = prefs[Keys.USE_CUSTOM_API_KEY] ?: false,
-            preferredModelId = prefs[Keys.PREFERRED_MODEL_ID] ?: TtsModelOption.GEMINI_3_1_FLASH_TTS.modelId,
-            defaultVoiceId = prefs[Keys.DEFAULT_VOICE_ID] ?: "Kore",
-            defaultStylePreset = prefs[Keys.DEFAULT_STYLE_PRESET]?.let { name ->
-                StylePreset.entries.firstOrNull { it.name == name }
-            } ?: StylePreset.NARRATION,
-            defaultLanguageCode = prefs[Keys.DEFAULT_LANGUAGE_CODE] ?: "auto",
-            defaultExportQuality = prefs[Keys.DEFAULT_EXPORT_QUALITY]?.let { name ->
-                ExportQuality.entries.firstOrNull { it.name == name }
-            } ?: ExportQuality.STUDIO,
-            themeMode = prefs[Keys.THEME_MODE]?.let { name ->
-                AppThemeMode.entries.firstOrNull { it.name == name }
-            } ?: AppThemeMode.DARK,
-            favoriteVoiceIds = favs
-        )
-    }
+            UserSettings(
+                customApiKey = prefs[Keys.CUSTOM_API_KEY] ?: "",
+                useCustomApiKey = prefs[Keys.USE_CUSTOM_API_KEY] ?: false,
+                preferredModelId = prefs[Keys.PREFERRED_MODEL_ID] ?: TtsModelOption.GEMINI_3_1_FLASH_TTS.modelId,
+                defaultVoiceId = prefs[Keys.DEFAULT_VOICE_ID] ?: "Kore",
+                defaultStylePreset = prefs[Keys.DEFAULT_STYLE_PRESET]?.let { name ->
+                    StylePreset.entries.firstOrNull { it.name == name }
+                } ?: StylePreset.NARRATION,
+                defaultLanguageCode = prefs[Keys.DEFAULT_LANGUAGE_CODE] ?: "auto",
+                defaultExportQuality = prefs[Keys.DEFAULT_EXPORT_QUALITY]?.let { name ->
+                    ExportQuality.entries.firstOrNull { it.name == name }
+                } ?: ExportQuality.STUDIO,
+                themeMode = prefs[Keys.THEME_MODE]?.let { name ->
+                    AppThemeMode.entries.firstOrNull { it.name == name }
+                } ?: AppThemeMode.DARK,
+                favoriteVoiceIds = favs
+            )
+        }
 
     suspend fun setCustomApiKey(apiKey: String) {
         context.vocalisDataStore.edit { prefs ->

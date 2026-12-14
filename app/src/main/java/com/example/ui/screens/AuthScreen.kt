@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.remote.AuthManager
 import com.example.data.remote.AuthOutcome
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -67,14 +65,6 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        delay(350L)
-        val outcome = authManager.attemptAutoSignIn(context)
-        if (outcome is AuthOutcome.Error) {
-            errorMessage = outcome.message
-        }
-    }
 
     Box(
         modifier = modifier

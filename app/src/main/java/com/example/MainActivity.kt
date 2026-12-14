@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,12 +29,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +68,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            var previousCrash by remember {
+                mutableStateOf(VocalisApplication.getRecordedCrash(applicationContext))
+            }
+            if (previousCrash != null) {
+                VocalisTheme {
+                    StartupErrorFallback(
+                        title = "Previous session stopped unexpectedly",
+                        errorMessage = previousCrash.orEmpty(),
+                        primaryLabel = "Continue to Studio",
+                        onPrimaryAction = {
+                            VocalisApplication.clearRecordedCrash(applicationContext)
+                            previousCrash = null
+                        }
+                    )
+                }
+                return@setContent
+            }
+
             var retryTrigger by remember { mutableIntStateOf(0) }
             val containerResult = remember(retryTrigger) {
                 runCatching {
@@ -79,8 +105,10 @@ class MainActivity : ComponentActivity() {
                 } ?: "Unable to initialize studio services."
                 VocalisTheme {
                     StartupErrorFallback(
+                        title = "Vocalis could not start",
                         errorMessage = errorText,
-                        onRetry = { retryTrigger++ }
+                        primaryLabel = "Retry",
+                        onPrimaryAction = { retryTrigger++ }
                     )
                 }
                 return@setContent
@@ -161,11 +189,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 private fun StartupErrorFallback(
+    title: String,
     errorMessage: String,
-    onRetry: () -> Unit
+    primaryLabel: String,
+    onPrimaryAction: () -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -179,24 +211,42 @@ private fun StartupErrorFallback(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Vocalis could not start",
+                text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = errorMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            Button(
-                onClick = onRetry,
+            Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .testTag("startup_error_retry_button")
+                    .verticalScroll(rememberScrollState())
             ) {
-                Text("Retry")
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { clipboard.setText(AnnotatedString(errorMessage)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("startup_error_copy_button")
+                ) {
+                    Text("Copy Details")
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(
+                    onClick = onPrimaryAction,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("startup_error_retry_button")
+                ) {
+                    Text(primaryLabel)
+                }
             }
         }
     }
