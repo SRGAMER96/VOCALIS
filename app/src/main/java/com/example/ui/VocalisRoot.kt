@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Settings
@@ -57,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -68,8 +71,10 @@ import com.example.audio.AudioPlayerController
 import com.example.data.local.TakeEntity
 import com.example.data.model.AudioExportFormat
 import com.example.data.model.ExportQuality
+import com.example.data.model.TtsModelOption
 import com.example.data.repository.VocalisRepository
 import com.example.ui.components.ExportClipDialog
+import com.example.ui.components.GeminiApiKeyDialog
 import com.example.ui.components.StudioInspectorContent
 import com.example.ui.components.WaveformPlayerBar
 import com.example.ui.screens.BatchScreen
@@ -126,6 +131,7 @@ fun VocalisRoot(
 
     var activeDestination by remember { mutableStateOf(StudioDestination.STUDIO) }
     var showControlsSheet by remember { mutableStateOf(false) }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
     var exportTargetTake by remember { mutableStateOf<TakeEntity?>(null) }
     var pendingSingleExport by remember { mutableStateOf<PendingSingleExport?>(null) }
     var pendingZipExport by remember { mutableStateOf<PendingZipExport?>(null) }
@@ -212,13 +218,31 @@ fun VocalisRoot(
 
     LaunchedEffect(Unit) {
         libraryViewModel.errors.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val lower = msg.lowercase()
+            val needsKeyAction = "api key" in lower || "built-in ai" in lower || "app check" in lower
+            val res = snackbarHostState.showSnackbar(
+                message = msg,
+                actionLabel = if (needsKeyAction) "Add Key" else null,
+                duration = if (needsKeyAction) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                showApiKeyDialog = true
+            }
         }
     }
 
     LaunchedEffect(Unit) {
         batchViewModel.messages.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val lower = msg.lowercase()
+            val needsKeyAction = "api key" in lower || "built-in ai" in lower || "app check" in lower
+            val res = snackbarHostState.showSnackbar(
+                message = msg,
+                actionLabel = if (needsKeyAction) "Add Key" else null,
+                duration = if (needsKeyAction) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (res == SnackbarResult.ActionPerformed) {
+                showApiKeyDialog = true
+            }
         }
     }
 
@@ -286,19 +310,61 @@ fun VocalisRoot(
                                     }
                                 }
 
-                                IconButton(
-                                    onClick = { activeDestination = StudioDestination.SETTINGS },
-                                    modifier = Modifier.testTag("topbar_settings_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Settings,
-                                        contentDescription = "Open Settings",
-                                        tint = if (activeDestination == StudioDestination.SETTINGS) {
-                                            MaterialTheme.colorScheme.primary
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val hasKey = settings.useCustomApiKey && settings.customApiKey.isNotBlank()
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (hasKey) {
+                                            MaterialTheme.colorScheme.secondaryContainer
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        },
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { showApiKeyDialog = true }
+                                            .testTag("topbar_api_key_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Key,
+                                                contentDescription = "Configure Gemini API Key",
+                                                tint = if (hasKey) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                },
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (hasKey) "Key Active" else "API Key",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (hasKey) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
+
+                                    IconButton(
+                                        onClick = { activeDestination = StudioDestination.SETTINGS },
+                                        modifier = Modifier.testTag("topbar_settings_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Settings,
+                                            contentDescription = "Open Settings",
+                                            tint = if (activeDestination == StudioDestination.SETTINGS) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -385,10 +451,19 @@ fun VocalisRoot(
                     Box(modifier = Modifier.weight(1f)) {
                         when (activeDestination) {
                             StudioDestination.STUDIO -> {
+                                val hasCustomApiKey = settings.useCustomApiKey && settings.customApiKey.isNotBlank()
+                                val activeModelLabel = TtsModelOption.entries
+                                    .firstOrNull { it.modelId == settings.preferredModelId }
+                                    ?.displayName
+                                    ?: settings.preferredModelId
                                 StudioScreen(
                                     uiState = studioState,
                                     showCompactInspectorTrigger = !isExpandedDesktop,
+                                    hasCustomApiKey = hasCustomApiKey,
+                                    activeModelLabel = activeModelLabel,
                                     onOpenControlsSheet = { showControlsSheet = true },
+                                    onOpenApiKeyDialog = { showApiKeyDialog = true },
+                                    onDismissError = studioViewModel::dismissError,
                                     onScriptChange = studioViewModel::updateScript,
                                     onInsertPause = studioViewModel::insertPauseMarker,
                                     onInsertEmphasis = studioViewModel::insertEmphasisMarker,
@@ -618,6 +693,34 @@ fun VocalisRoot(
                     } catch (e: Exception) {
                         snackbarHostState.showSnackbar(e.localizedMessage ?: "Failed to share audio.")
                     }
+                }
+            }
+        )
+    }
+
+    if (showApiKeyDialog) {
+        GeminiApiKeyDialog(
+            currentApiKey = settings.customApiKey,
+            isCustomKeyEnabled = settings.useCustomApiKey,
+            preferredModelId = settings.preferredModelId,
+            onDismiss = { showApiKeyDialog = false },
+            onSaveAndActivate = { apiKey, modelId ->
+                settingsViewModel.saveCustomApiKey(apiKey)
+                settingsViewModel.setUseCustomApiKey(true)
+                settingsViewModel.setPreferredModel(modelId)
+                studioViewModel.dismissError()
+                showApiKeyDialog = false
+                scope.launch {
+                    snackbarHostState.showSnackbar("Gemini API key saved and activated.")
+                }
+            },
+            onClearAndUseBuiltIn = {
+                settingsViewModel.saveCustomApiKey("")
+                settingsViewModel.setUseCustomApiKey(false)
+                studioViewModel.dismissError()
+                showApiKeyDialog = false
+                scope.launch {
+                    snackbarHostState.showSnackbar("Custom API key removed.")
                 }
             }
         )

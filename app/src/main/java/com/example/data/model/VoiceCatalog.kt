@@ -99,7 +99,7 @@ enum class TtsModelOption(val modelId: String, val displayName: String, val badg
     GEMINI_2_5_FLASH_TTS(
         modelId = "gemini-2.5-flash-preview-tts",
         displayName = "Gemini 2.5 Flash TTS",
-        badge = "Custom Key"
+        badge = "Custom Key • Reliable"
     ),
     GEMINI_2_5_PRO_TTS(
         modelId = "gemini-2.5-pro-preview-tts",

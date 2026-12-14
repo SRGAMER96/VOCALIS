@@ -26,11 +26,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
@@ -46,6 +50,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +79,11 @@ import com.example.ui.viewmodel.StudioUiState
 fun StudioScreen(
     uiState: StudioUiState,
     showCompactInspectorTrigger: Boolean,
+    hasCustomApiKey: Boolean,
+    activeModelLabel: String,
     onOpenControlsSheet: () -> Unit,
+    onOpenApiKeyDialog: () -> Unit,
+    onDismissError: () -> Unit,
     onScriptChange: (TextFieldValue) -> Unit,
     onInsertPause: (String) -> Unit,
     onInsertEmphasis: () -> Unit,
@@ -351,6 +361,113 @@ fun StudioScreen(
             }
         }
 
+        // Prominent Gemini API Key Status & Quick-Entry Bar
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (hasCustomApiKey) {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = if (hasCustomApiKey) {
+                            listOf(
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            )
+                        } else {
+                            listOf(
+                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clip(RoundedCornerShape(14.dp))
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onOpenApiKeyDialog)
+                .testTag("studio_api_key_bar")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(
+                                color = if (hasCustomApiKey) {
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (hasCustomApiKey) Icons.Filled.CheckCircle else Icons.Filled.Key,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = if (hasCustomApiKey) "Gemini API Key Active" else "Add Gemini API Key",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (hasCustomApiKey) {
+                                "$activeModelLabel • Ready to generate"
+                            } else {
+                                "Tap to paste your AIza... key for voice generation"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (hasCustomApiKey) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.secondary
+                    }
+                ) {
+                    Text(
+                        text = if (hasCustomApiKey) "Edit" else "Enter Key",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (hasCustomApiKey) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSecondary
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
         // Main Script Editor Card
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -531,6 +648,95 @@ fun StudioScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
+                }
+            }
+        }
+
+        // Persistent Inline Error Card with 1-Tap API Key Entry & Retry
+        if (!uiState.isGenerating && !uiState.errorMessage.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .testTag("studio_error_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = "Generation error",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Voice generation failed",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = uiState.errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onOpenApiKeyDialog,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("studio_error_add_key_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (hasCustomApiKey) "Update API Key" else "Add Gemini API Key")
+                        }
+                        OutlinedButton(
+                            onClick = onGenerateClick,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("studio_error_retry_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        TextButton(
+                            onClick = onDismissError,
+                            modifier = Modifier.testTag("studio_error_dismiss_button")
+                        ) {
+                            Text("Hide", color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
                 }
             }
         }

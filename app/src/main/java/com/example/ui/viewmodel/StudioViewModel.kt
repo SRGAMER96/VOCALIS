@@ -43,7 +43,8 @@ data class StudioUiState(
     val activeTargetLineTitle: String? = null,
     val isGenerating: Boolean = false,
     val generationProgress: GenerationProgress? = null,
-    val lastGeneratedTake: TakeEntity? = null
+    val lastGeneratedTake: TakeEntity? = null,
+    val errorMessage: String? = null
 ) {
     val charCount: Int get() = scriptField.text.length
     val wordCount: Int get() = AudioProcessor.countWords(scriptField.text)
@@ -87,7 +88,7 @@ class StudioViewModel(
     }
 
     fun updateScript(value: TextFieldValue) {
-        _uiState.update { it.copy(scriptField = value) }
+        _uiState.update { it.copy(scriptField = value, errorMessage = null) }
     }
 
     fun clearScript() {
@@ -96,9 +97,14 @@ class StudioViewModel(
                 scriptField = TextFieldValue(""),
                 activeTargetLineId = null,
                 activeTargetProjectId = null,
-                activeTargetLineTitle = null
+                activeTargetLineTitle = null,
+                errorMessage = null
             )
         }
+    }
+
+    fun dismissError() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun insertPauseMarker(secondsTag: String) {
@@ -169,7 +175,8 @@ class StudioViewModel(
                 languageCode = sample.languageCode,
                 activeTargetLineId = null,
                 activeTargetProjectId = null,
-                activeTargetLineTitle = null
+                activeTargetLineTitle = null,
+                errorMessage = null
             )
         }
     }
@@ -274,7 +281,8 @@ class StudioViewModel(
             _uiState.update {
                 it.copy(
                     isGenerating = true,
-                    generationProgress = GenerationProgress(0, state.estimatedChunks, "Preparing Gemini TTS...")
+                    generationProgress = GenerationProgress(0, state.estimatedChunks, "Preparing Gemini TTS..."),
+                    errorMessage = null
                 )
             }
             try {
@@ -321,10 +329,17 @@ class StudioViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Speech generation failed", e)
-                _uiState.update { it.copy(isGenerating = false, generationProgress = null) }
+                val msg = e.localizedMessage ?: "Failed to generate voiceover."
+                _uiState.update {
+                    it.copy(
+                        isGenerating = false,
+                        generationProgress = null,
+                        errorMessage = msg
+                    )
+                }
                 _events.emit(
                     StudioEvent.ShowMessage(
-                        message = e.localizedMessage ?: "Failed to generate voiceover.",
+                        message = msg,
                         canRetry = true
                     )
                 )

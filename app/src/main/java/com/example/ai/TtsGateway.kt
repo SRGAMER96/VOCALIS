@@ -39,7 +39,8 @@ private const val REQUEST_TIMEOUT_MS = 45_000L
 
 class TtsException(
     message: String,
-    val isRetryable: Boolean = false
+    val isRetryable: Boolean = false,
+    val httpCode: Int? = null
 ) : Exception(message)
 
 class TtsGateway {
@@ -58,21 +59,28 @@ class TtsGateway {
         onRetryNotice: (String) -> Unit = {}
     ): ByteArray {
         val prompt = buildTtsPrompt(text, styleDirection, languageCode)
-        val useCustomKey = settings.useCustomApiKey && settings.customApiKey.isNotBlank()
+        val trimmedKey = settings.customApiKey.trim()
+        val useCustomKey = settings.useCustomApiKey && trimmedKey.isNotBlank()
         val modelId = if (useCustomKey) {
-            settings.preferredModelId
+            settings.preferredModelId.ifBlank { TtsModelOption.GEMINI_2_5_FLASH_TTS.modelId }
         } else {
             TtsModelOption.GEMINI_3_1_FLASH_TTS.modelId
         }
 
         return retryWithBackoff(onRetryNotice) {
             if (useCustomKey) {
-                synthesizeViaRestApi(
-                    apiKey = settings.customApiKey,
-                    modelId = modelId,
-                    prompt = prompt,
-                    voiceName = voiceName
-                )
+                synthesizeViaRestWithFallback(
+                    apiKey = trimmedKey,
+                    preferredModelId = modelId,
+                    onRetryNotice = onRetryNotice
+                ) { activeModelId ->
+                    synthesizeViaRestApi(
+                        apiKey = trimmedKey,
+                        modelId = activeModelId,
+                        prompt = prompt,
+                        voiceName = voiceName
+                    )
+                }
             } else {
                 synthesizeViaFirebaseAi(
                     modelId = modelId,
@@ -94,17 +102,60 @@ class TtsGateway {
         settings: UserSettings,
         onRetryNotice: (String) -> Unit = {}
     ): ByteArray {
-        val prompt = buildTtsPrompt(dialogueScript, styleDirection, languageCode)
-        return retryWithBackoff(onRetryNotice) {
-            synthesizeMultiSpeakerViaRestApi(
-                apiKey = settings.customApiKey,
-                modelId = settings.preferredModelId,
-                prompt = prompt,
-                speaker1Alias = speaker1Alias,
-                speaker1Voice = speaker1Voice,
-                speaker2Alias = speaker2Alias,
-                speaker2Voice = speaker2Voice
+        val trimmedKey = settings.customApiKey.trim()
+        if (trimmedKey.isBlank()) {
+            throw TtsException(
+                "Please add your Gemini API key for multi-speaker dialogue synthesis.",
+                isRetryable = false
             )
+        }
+        val prompt = buildTtsPrompt(dialogueScript, styleDirection, languageCode)
+        val modelId = settings.preferredModelId.ifBlank { TtsModelOption.GEMINI_2_5_FLASH_TTS.modelId }
+        return retryWithBackoff(onRetryNotice) {
+            synthesizeViaRestWithFallback(
+                apiKey = trimmedKey,
+                preferredModelId = modelId,
+                onRetryNotice = onRetryNotice
+            ) { activeModelId ->
+                synthesizeMultiSpeakerViaRestApi(
+                    apiKey = trimmedKey,
+                    modelId = activeModelId,
+                    prompt = prompt,
+                    speaker1Alias = speaker1Alias,
+                    speaker1Voice = speaker1Voice,
+                    speaker2Alias = speaker2Alias,
+                    speaker2Voice = speaker2Voice
+                )
+            }
+        }
+    }
+
+    private suspend fun synthesizeViaRestWithFallback(
+        apiKey: String,
+        preferredModelId: String,
+        onRetryNotice: (String) -> Unit,
+        call: suspend (String) -> ByteArray
+    ): ByteArray {
+        if (apiKey.isBlank()) {
+            throw TtsException("Gemini API key is empty. Paste your key and tap Save.", isRetryable = false)
+        }
+        return try {
+            call(preferredModelId)
+        } catch (e: TtsException) {
+            val fallbackModel = TtsModelOption.GEMINI_2_5_FLASH_TTS.modelId
+            val isKeyRejection = e.message.orEmpty().lowercase().let {
+                "api key" in it || "api_key_invalid" in it || "permission denied" in it
+            }
+            val shouldFallback = preferredModelId != fallbackModel &&
+                !isKeyRejection &&
+                (e.httpCode == 404 || e.httpCode == 400)
+            if (shouldFallback) {
+                Log.w(TAG, "Model $preferredModelId rejected (${e.httpCode}), falling back to $fallbackModel")
+                onRetryNotice("Switching to Gemini 2.5 Flash TTS...")
+                call(fallbackModel)
+            } else {
+                throw e
+            }
         }
     }
 
@@ -136,7 +187,7 @@ class TtsGateway {
         val firebaseReady = runCatching { FirebaseApp.getInstance() }.isSuccess
         if (!firebaseReady) {
             throw TtsException(
-                "Built-in AI is unavailable in this build. Open Settings and enable 'Use Custom Gemini API Key' with your free Gemini API key.",
+                "Built-in AI is unavailable in this build. Tap 'Add Gemini API Key' above to paste your Gemini API key.",
                 isRetryable = false
             )
         }
@@ -181,7 +232,10 @@ class TtsGateway {
             val msg = e.message.orEmpty()
             val lower = msg.lowercase()
             if ("app check" in lower || "403" in lower || "401" in lower) {
-                throw TtsException("Firebase App Check or authorization error: $msg", isRetryable = false)
+                throw TtsException(
+                    "Built-in AI authorization blocked (App Check). Tap 'Add Gemini API Key' to generate with your own Gemini API key.",
+                    isRetryable = false
+                )
             }
             val retryable = "429" in lower || "503" in lower || "504" in lower ||
                 "quota" in lower || "unavailable" in lower || "overloaded" in lower
@@ -291,16 +345,19 @@ class TtsGateway {
 
                     val retryable = response.code == 429 || response.code == 503 || response.code == 504
                     val userMsg = when (response.code) {
-                        400, 401, 403 -> "API key or model request rejected (${response.code}): $errMsg"
+                        400, 401, 403, 404 -> "API key or model request rejected (${response.code}): $errMsg"
                         429 -> "Rate limit reached (429): $errMsg"
                         else -> "Gemini TTS error (${response.code}): $errMsg"
                     }
-                    throw TtsException(userMsg, isRetryable = retryable)
+                    throw TtsException(userMsg, isRetryable = retryable, httpCode = response.code)
                 }
 
                 val json = JSONObject(rawBody)
+                val blockReason = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
                 val candidates = json.optJSONArray("candidates")
-                val parts = candidates?.optJSONObject(0)
+                val firstCandidate = candidates?.optJSONObject(0)
+                val finishReason = firstCandidate?.optString("finishReason").orEmpty()
+                val parts = firstCandidate
                     ?.optJSONObject("content")
                     ?.optJSONArray("parts")
                 var audioBase64: String? = null
@@ -316,7 +373,13 @@ class TtsGateway {
                     }
                 }
                 if (audioBase64.isNullOrBlank()) {
-                    throw TtsException("No audio stream returned by Gemini TTS.", isRetryable = true)
+                    val reason = when {
+                        blockReason.isNotBlank() -> "Prompt blocked ($blockReason)."
+                        finishReason.isNotBlank() && finishReason != "STOP" -> "Generation stopped ($finishReason)."
+                        else -> "No audio stream returned by Gemini TTS."
+                    }
+                    val retryable = blockReason.isBlank() && finishReason != "SAFETY" && finishReason != "PROHIBITED_CONTENT"
+                    throw TtsException(reason, isRetryable = retryable)
                 }
                 val rawAudio = Base64.decode(audioBase64, Base64.DEFAULT)
                 return AudioProcessor.normalizeToPcm16Mono(rawAudio, mimeType)
