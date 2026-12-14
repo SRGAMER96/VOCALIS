@@ -83,8 +83,9 @@ class AuthManager(appContext: Context) {
             return AuthOutcome.Error("Password must be at least 6 characters long.")
         }
 
+        ensureFirebaseConfiguredError()?.let { return AuthOutcome.Error(it) }
+
         return try {
-            ensureFirebaseInitialized()
             val result = Firebase.auth
                 .createUserWithEmailAndPassword(resolvedEmail, password)
                 .await()
@@ -127,8 +128,9 @@ class AuthManager(appContext: Context) {
             return AuthOutcome.Error("Please enter your password.")
         }
 
+        ensureFirebaseConfiguredError()?.let { return AuthOutcome.Error(it) }
+
         return try {
-            ensureFirebaseInitialized()
             val result = Firebase.auth
                 .signInWithEmailAndPassword(resolvedEmail, password)
                 .await()
@@ -156,10 +158,14 @@ class AuthManager(appContext: Context) {
         }
     }
 
-    private fun ensureFirebaseInitialized() {
+    private fun ensureFirebaseConfiguredError(): String? {
         if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+            val app = runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
+            if (app == null && FirebaseApp.getApps(context).isEmpty()) {
+                return "Firebase config (google-services.json) is missing in this APK. Build from AI Studio or add GOOGLE_SERVICES_JSON in GitHub Secrets."
+            }
         }
+        return null
     }
 
     internal fun resolveAuthEmail(rawInput: String): String? {

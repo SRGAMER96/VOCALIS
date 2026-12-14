@@ -60,12 +60,11 @@ jobs:
           fi
 
           if [ ! -f app/google-services.json ]; then
-            echo "::error::Missing app/google-services.json. Add your google-services.json file to GitHub repository Secret GOOGLE_SERVICES_JSON or push app/google-services.json."
+            echo "::warning::app/google-services.json not found in repo or GOOGLE_SERVICES_JSON secret. Building APK without Firebase config; add GOOGLE_SERVICES_JSON secret for Firebase Auth/Firestore."
             {
-              echo "### Missing Firebase Configuration"
-              echo 'Add `app/google-services.json` as a GitHub Actions repository secret named `GOOGLE_SERVICES_JSON`, or build the APK directly from AI Studio.'
+              echo "### Firebase Configuration Notice"
+              echo 'This APK was built without `app/google-services.json`. Add `app/google-services.json` to GitHub repository Secret `GOOGLE_SERVICES_JSON` (or build directly from AI Studio) to enable Firebase login & cloud sync.'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
           fi
 
           if [ ! -f .env ]; then
