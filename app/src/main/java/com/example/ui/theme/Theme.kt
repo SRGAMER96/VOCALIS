@@ -9,6 +9,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -33,7 +37,7 @@ private val VocalisDarkColorScheme = darkColorScheme(
     onSurfaceVariant = TextSecondaryDark,
     surfaceContainerHigh = ObsidianSurfaceHigh,
     outline = ObsidianBorder,
-    outlineVariant = Color(0xFF1F2638),
+    outlineVariant = Color(0xFF283450),
     error = StudioCoral,
     onError = Color.White
 )
@@ -66,6 +70,58 @@ private tailrec fun Context.findThemeActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findThemeActivity()
     else -> null
+}
+
+@Composable
+fun Modifier.studioAtmosphereBackground(): Modifier {
+    val primaryGlow = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+    val cyanGlow = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+
+    return this.drawBehind {
+        // Top-left studio indigo spotlight
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(primaryGlow, Color.Transparent),
+                center = Offset(size.width * 0.15f, size.height * 0.08f),
+                radius = size.maxDimension * 0.58f
+            ),
+            radius = size.maxDimension * 0.58f,
+            center = Offset(size.width * 0.15f, size.height * 0.08f)
+        )
+        // Mid-right acoustic cyan ambiance
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(cyanGlow, Color.Transparent),
+                center = Offset(size.width * 0.92f, size.height * 0.42f),
+                radius = size.maxDimension * 0.48f
+            ),
+            radius = size.maxDimension * 0.48f,
+            center = Offset(size.width * 0.92f, size.height * 0.42f)
+        )
+        // Subtle acoustic studio mesh texture
+        val step = 64f
+        var x = 0f
+        while (x <= size.width) {
+            drawLine(
+                color = gridColor,
+                start = Offset(x, 0f),
+                end = Offset(x, size.height),
+                strokeWidth = 0.8f
+            )
+            x += step
+        }
+        var y = 0f
+        while (y <= size.height) {
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 0.8f
+            )
+            y += step
+        }
+    }
 }
 
 @Composable

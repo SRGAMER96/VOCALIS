@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -76,6 +78,7 @@ import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.screens.VoicesScreen
+import com.example.ui.theme.studioAtmosphereBackground
 import com.example.ui.viewmodel.BatchViewModel
 import com.example.ui.viewmodel.LibraryViewModel
 import com.example.ui.viewmodel.SettingsViewModel
@@ -233,67 +236,75 @@ fun VocalisRoot(
             topBar = {
                 if (!isTabletOrWide) {
                     Surface(
-                        color = MaterialTheme.colorScheme.background,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primaryContainer,
-                                            RoundedCornerShape(10.dp)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.primaryContainer,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                brush = Brush.linearGradient(
+                                                    colors = listOf(
+                                                        MaterialTheme.colorScheme.primary,
+                                                        MaterialTheme.colorScheme.secondary
+                                                    )
+                                                ),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.GraphicEq,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(20.dp)
                                         )
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.primary,
-                                            RoundedCornerShape(10.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text("Vocalis", style = MaterialTheme.typography.titleLarge)
+                                        Text(
+                                            text = if (settings.useCustomApiKey && settings.customApiKey.isNotBlank()) {
+                                                "Gemini TTS • Custom Key"
+                                            } else {
+                                                "Gemini TTS • Built-in"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { activeDestination = StudioDestination.SETTINGS },
+                                    modifier = Modifier.testTag("topbar_settings_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.GraphicEq,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text("Vocalis", style = MaterialTheme.typography.titleLarge)
-                                    Text(
-                                        text = if (settings.useCustomApiKey && settings.customApiKey.isNotBlank()) {
-                                            "Gemini TTS • Custom Key"
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = "Open Settings",
+                                        tint = if (activeDestination == StudioDestination.SETTINGS) {
+                                            MaterialTheme.colorScheme.primary
                                         } else {
-                                            "Gemini TTS • Built-in"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                             }
-
-                            IconButton(
-                                onClick = { activeDestination = StudioDestination.SETTINGS },
-                                modifier = Modifier.testTag("topbar_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Settings,
-                                    contentDescription = "Open Settings",
-                                    tint = if (activeDestination == StudioDestination.SETTINGS) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -307,18 +318,21 @@ fun VocalisRoot(
                         StudioDestination.BATCH,
                         StudioDestination.HISTORY
                     )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.navigationBarsPadding()
-                    ) {
-                        mobileNavItems.forEach { dest ->
-                            NavigationBarItem(
-                                selected = activeDestination == dest,
-                                onClick = { activeDestination = dest },
-                                icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                label = { Text(dest.label, maxLines = 1) },
-                                modifier = Modifier.testTag("nav_tab_${dest.name.lowercase()}")
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.navigationBarsPadding()
+                        ) {
+                            mobileNavItems.forEach { dest ->
+                                NavigationBarItem(
+                                    selected = activeDestination == dest,
+                                    onClick = { activeDestination = dest },
+                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                    label = { Text(dest.label, maxLines = 1) },
+                                    modifier = Modifier.testTag("nav_tab_${dest.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
@@ -327,6 +341,7 @@ fun VocalisRoot(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .studioAtmosphereBackground()
                     .padding(innerPadding)
             ) {
                 if (isTabletOrWide) {

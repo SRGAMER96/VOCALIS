@@ -2,24 +2,24 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Obsidian Studio Dark Palette
-val ObsidianCanvas = Color(0xFF0B0D13)
-val ObsidianSurface = Color(0xFF131722)
-val ObsidianSurfaceElevated = Color(0xFF1C2233)
-val ObsidianSurfaceHigh = Color(0xFF252D42)
-val ObsidianBorder = Color(0xFF2A3248)
+// Luminous Obsidian Studio Dark Palette
+val ObsidianCanvas = Color(0xFF0E121E)
+val ObsidianSurface = Color(0xFF171E30)
+val ObsidianSurfaceElevated = Color(0xFF212B44)
+val ObsidianSurfaceHigh = Color(0xFF2C3857)
+val ObsidianBorder = Color(0xFF3A4970)
 
-val ElectricIndigo = Color(0xFF6366F1)
-val ElectricIndigoLight = Color(0xFF818CF8)
-val ElectricIndigoContainer = Color(0xFF232559)
-val AudioCyan = Color(0xFF22D3EE)
-val AudioCyanContainer = Color(0xFF0F3540)
-val StudioEmerald = Color(0xFF10B981)
-val StudioAmber = Color(0xFFF59E0B)
-val StudioCoral = Color(0xFFEF4444)
+val ElectricIndigo = Color(0xFF737BFF)
+val ElectricIndigoLight = Color(0xFFA5B4FC)
+val ElectricIndigoContainer = Color(0xFF2B2F70)
+val AudioCyan = Color(0xFF38ECFF)
+val AudioCyanContainer = Color(0xFF10485A)
+val StudioEmerald = Color(0xFF34D399)
+val StudioAmber = Color(0xFFFBBF24)
+val StudioCoral = Color(0xFFF87171)
 
-val TextPrimaryDark = Color(0xFFF1F5F9)
-val TextSecondaryDark = Color(0xFF94A3B8)
+val TextPrimaryDark = Color(0xFFF8FAFC)
+val TextSecondaryDark = Color(0xFFBAC6DB)
 
 // Daylight Studio Light Palette
 val DaylightCanvas = Color(0xFFF5F7FB)

@@ -119,7 +119,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = userDisplayName.ifBlank { "Google Studio Account" },
+                                text = userDisplayName.ifBlank { "Vocalis Studio Account" },
                                 style = MaterialTheme.typography.titleLarge
                             )
                             if (userEmail.isNotBlank()) {

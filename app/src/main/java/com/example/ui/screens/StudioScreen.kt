@@ -105,7 +105,16 @@ fun StudioScreen(
                         .fillMaxWidth()
                         .height(148.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .border(
+                            width = 1.2.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        )
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.vocalis_studio_hero_1797142065729),
@@ -119,8 +128,8 @@ fun StudioScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0x330B0D13),
-                                        Color(0xEB0B0D13)
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.22f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
                                     )
                                 )
                             )
@@ -156,10 +165,19 @@ fun StudioScreen(
                     items(VoiceCatalog.sampleScripts, key = { it.id }) { sample ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                             modifier = Modifier
                                 .width(228.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                                            MaterialTheme.colorScheme.outline
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onApplySample(sample) }
                                 .testTag("sample_script_${sample.id}")
@@ -248,10 +266,19 @@ fun StudioScreen(
         if (showCompactInspectorTrigger) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    )
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenControlsSheet)
                     .testTag("studio_open_controls_sheet")
@@ -264,11 +291,27 @@ fun StudioScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            imageVector = Icons.Filled.GraphicEq,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                                    RoundedCornerShape(10.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             val castText = if (uiState.isMultiSpeaker) {
@@ -311,10 +354,19 @@ fun StudioScreen(
         // Main Script Editor Card
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            MaterialTheme.colorScheme.outline
+                        )
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                )
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 // Pause & Emphasis Toolbar
@@ -463,11 +515,17 @@ fun StudioScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${uiState.charCount} chars  •  ${uiState.wordCount} words  •  ${uiState.estimatedChunks} chunk${if (uiState.estimatedChunks == 1) "" else "s"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = "${uiState.charCount} chars  •  ${uiState.wordCount} words  •  ${uiState.estimatedChunks} chunk${if (uiState.estimatedChunks == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                     Text(
                         text = "Ctrl+Enter",
                         style = MaterialTheme.typography.labelSmall,
@@ -531,16 +589,51 @@ fun StudioScreen(
                 }
             }
         } else {
+            val canGenerate = uiState.scriptField.text.isNotBlank()
             Button(
                 onClick = onGenerateClick,
-                enabled = uiState.scriptField.text.isNotBlank(),
+                enabled = canGenerate,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
+                contentPadding = PaddingValues(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .then(
+                        if (canGenerate) {
+                            Modifier
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(14.dp)
+                            )
+                        }
+                    )
                     .testTag("studio_generate_button")
             ) {
                 Icon(Icons.Filled.GraphicEq, contentDescription = null)

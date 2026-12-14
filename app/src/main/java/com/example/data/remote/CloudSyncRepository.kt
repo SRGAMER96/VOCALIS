@@ -57,9 +57,11 @@ class CloudSyncRepository(appContext: Context) {
     suspend fun ensureUserProfile(user: FirebaseUser): Result<Unit> {
         val path = "users/${user.uid}"
         return try {
+            val resolvedDisplayName = user.displayName?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@").orEmpty()
             val payload = hashMapOf<String, Any>(
                 "uid" to user.uid,
-                "displayName" to (user.displayName?.take(120) ?: ""),
+                "displayName" to resolvedDisplayName.take(120),
                 "email" to (user.email?.take(180) ?: ""),
                 "updatedAt" to FieldValue.serverTimestamp()
             )

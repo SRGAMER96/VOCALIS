@@ -166,9 +166,18 @@ class MainActivity : ComponentActivity() {
                             )
                         )
 
+                        val rawEmail = user.email.orEmpty()
+                        val displayUsername = user.displayName?.takeIf { it.isNotBlank() }
+                            ?: rawEmail.substringBefore("@")
+                        val formattedSubtitle = if (rawEmail.endsWith("@users.vocalis.app")) {
+                            "@${rawEmail.substringBefore("@")}"
+                        } else {
+                            rawEmail
+                        }
+
                         VocalisRoot(
-                            userDisplayName = user.displayName.orEmpty(),
-                            userEmail = user.email.orEmpty(),
+                            userDisplayName = displayUsername,
+                            userEmail = formattedSubtitle,
                             onSignOut = {
                                 scope.launch {
                                     container.playerController.stopAndClear()

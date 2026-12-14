@@ -47,7 +47,27 @@ jobs:
           fi
 
       - name: Prepare debug keystore and environment
+        env:
+          GOOGLE_SERVICES_JSON_SECRET: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_SECRET" ]; then
+            if printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" | grep -q '{'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            fi
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json. Add your google-services.json file to GitHub repository Secret GOOGLE_SERVICES_JSON or push app/google-services.json."
+            {
+              echo "### Missing Firebase Configuration"
+              echo 'Add `app/google-services.json` as a GitHub Actions repository secret named `GOOGLE_SERVICES_JSON`, or build the APK directly from AI Studio.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
           if [ ! -f .env ]; then
             if [ -f .env.example ]; then
               cp .env.example .env
